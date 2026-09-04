@@ -1,869 +1,946 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <title>자리 배치</title>
-    <style>
-        :root {
-            --male-bg: #e3f2fd; --male-border: #2196f3;
-            --female-bg: #fce4ec; --female-border: #f06292;
-            --accent: #4A90E2; --success: #34C759;
-            --warning: #ff9f43; --danger: #eb4d4b;
-            --dark: #2c2c2c; --surface: #ffffff;
-            --bg: #f0f2f5; --border: #e0e0e0;
-            --text-muted: #888;
-        }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Pretendard', 'Apple SD Gothic Neo', sans-serif; background: var(--bg); color: var(--dark); overflow: hidden; }
-
-        /* ── 레이아웃 ── */
-        .wrapper { display: flex; height: 100vh; }
-
-        .sidebar {
-            width: 300px; min-width: 300px;
-            background: var(--surface);
-            border-right: 1px solid var(--border);
-            display: flex; flex-direction: column;
-            transition: margin-left 0.35s ease, opacity 0.3s ease;
-            overflow-y: auto; overflow-x: hidden;
-            z-index: 100;
-        }
-        .sidebar.collapsed { margin-left: -300px; opacity: 0; pointer-events: none; }
-
-        .sidebar-header {
-            padding: 20px 20px 12px;
-            border-bottom: 1px solid var(--border);
-            font-size: 15px; font-weight: 700;
-            color: var(--dark);
-            display: flex; align-items: center; gap: 8px;
-        }
-
-        .sidebar-body { flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
-
-        /* ── 상단 컨트롤 버튼 ── */
-        .icon-btn {
-            border: none; border-radius: 8px;
-            padding: 9px 14px; cursor: pointer;
-            font-size: 12px; font-weight: 600;
-            display: flex; align-items: center; gap: 5px;
-            transition: opacity 0.15s; white-space: nowrap;
-        }
-        .icon-btn:hover { opacity: 0.85; }
-        .icon-btn.dark { background: var(--dark); color: #fff; }
-        .icon-btn.accent { background: var(--accent); color: #fff; }
-
-
-        /* ── 메인 ── */
-        .main-content {
-            flex: 1; display: flex; flex-direction: column;
-            align-items: center; padding: 12px 20px;
-            overflow: hidden;
-            position: relative;
-        }
-        .board-label {
-            background: var(--dark); color: #fff;
-            border-radius: 8px; padding: 10px 0;
-            width: 90%; max-width: 1400px;
-            text-align: center; letter-spacing: 14px;
-            font-size: 1.1rem; font-weight: 700;
-            margin-top: 0px; margin-bottom: 12px; flex-shrink: 0;
-        }
-
-        #grid-container {
-            display: grid;
-            grid-template-columns: repeat(8, 1fr);
-            gap: 7px; width: 90%; max-width: 1400px;
-            align-content: start;
-            transition: width 0.35s ease, gap 0.35s ease;
-            flex-shrink: 0;
-        }
-        #grid-container.expanded {
-            width: 98%;
-            max-width: 100%;
-            gap: 10px;
-        }
-        #grid-container.expanded .cell-name {
-            font-size: clamp(1.5rem, 3vw, 2.4rem);
-        }
-        .board-label { transition: width 0.35s ease; }
-        .board-label.expanded { width: 98%; max-width: 100%; }
-
-        /* ── 셀 ── */
-        .cell {
-            border: 2px dashed var(--border);
-            border-radius: 10px;
-            background: #fafafa;
-            cursor: pointer;
-            position: relative;
-            display: flex; align-items: center; justify-content: center;
-            transition: transform 0.12s, border-color 0.15s;
-            user-select: none;
-            box-sizing: border-box;
-        }
-        .cell:hover { transform: scale(1.03); }
-        .cell.male-seat { background: var(--male-bg); border: 2px solid var(--male-border); }
-        .cell.female-seat { background: var(--female-bg); border: 2px solid var(--female-border); }
-        .cell.occupied { border-style: solid; cursor: grab; }
-        .cell.drag-over { transform: scale(1.06); border-style: dashed; }
-        .cell.warning-partner { border: 3px solid var(--warning) !important; animation: pulse 0.5s infinite alternate; }
-        @keyframes pulse { to { transform: scale(1.04); } }
-
-        .cell-num { position: absolute; top: 4px; left: 6px; font-size: 9px; color: #ccc; }
-        .cell-gender { position: absolute; font-size: 2.2rem; font-weight: 900; color: rgba(0,0,0,0.04); }
-        .cell-name { font-size: clamp(1.1rem, 2vw, 1.6rem); font-weight: 800; word-break: keep-all; z-index: 2; position: relative; }
-
-        /* ── 사이드바 섹션 ── */
-        .section-label {
-            font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
-            color: var(--text-muted); text-transform: uppercase;
-            margin-bottom: 6px;
-        }
-
-        textarea {
-            width: 100%; height: 52px; padding: 8px 10px;
-            border: 1px solid var(--border); border-radius: 8px;
-            resize: none; font-size: 13px; color: var(--dark);
-            background: #fafafa; transition: border-color 0.15s;
-            font-family: inherit;
-        }
-        textarea:focus { outline: none; border-color: var(--accent); background: #fff; }
-
-        /* ── 옵션 카드 ── */
-        .option-card {
-            background: #f8f9fa; border: 1px solid var(--border);
-            border-radius: 10px; padding: 12px 14px;
-            display: flex; flex-direction: column; gap: 8px;
-        }
-        .option-row {
-            display: flex; align-items: center; gap: 8px;
-            font-size: 12px; color: var(--dark); cursor: pointer;
-        }
-        .option-row input { accent-color: var(--accent); }
-        .divider { border: none; border-top: 1px solid var(--border); margin: 2px 0; }
-
-        /* ── 버튼 그룹 ── */
-        .btn-group { display: flex; flex-direction: column; gap: 6px; }
-        .btn-group-label {
-            font-size: 10px; font-weight: 700; color: var(--text-muted);
-            letter-spacing: 0.5px; text-transform: uppercase;
-            margin-bottom: 2px;
-        }
-
-        .btn {
-            width: 100%; padding: 10px 14px;
-            border-radius: 8px; border: none;
-            font-size: 13px; font-weight: 600;
-            cursor: pointer; display: flex; align-items: center; gap: 7px;
-            transition: filter 0.15s, transform 0.1s;
-        }
-        .btn:hover { filter: brightness(0.93); }
-        .btn:active { transform: scale(0.98); }
-        .btn-primary { background: var(--accent); color: #fff; }
-        .btn-success { background: var(--success); color: #fff; }
-        .btn-warning { background: var(--warning); color: #fff; }
-        .btn-secondary { background: #6789ba; color: #fff; }
-        .btn-ghost { background: #f0f0f0; color: var(--dark); border: 1px solid var(--border); }
-        .btn-danger-ghost { background: #fff; color: var(--danger); border: 1px solid var(--danger); }
-
-        .sidebar-footer {
-            padding: 12px 20px 20px;
-            border-top: 1px solid var(--border);
-            display: flex; flex-direction: column; gap: 6px;
-        }
-
-        /* ── 범례 ── */
-        .legend {
-            display: flex; gap: 10px; align-items: center;
-            font-size: 11px; color: var(--text-muted);
-            margin-bottom: 4px; flex-wrap: wrap;
-        }
-        .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
-
-        /* ── 모달 ── */
-        .modal-overlay {
-            position: fixed; inset: 0;
-            background: rgba(0,0,0,0.5);
-            display: none; justify-content: center; align-items: center;
-            z-index: 2000; padding: 20px;
-        }
-        .modal-overlay.open { display: flex; }
-        .modal {
-            background: #fff; border-radius: 14px;
-            padding: 28px 32px; width: 100%; max-width: 560px;
-            max-height: 88vh; overflow-y: auto;
-            position: relative;
-        }
-        .modal h2 { font-size: 17px; font-weight: 700; margin-bottom: 18px; color: var(--accent); }
-        .modal-step {
-            display: flex; gap: 14px; margin-bottom: 18px;
-            align-items: flex-start;
-        }
-        .modal-step-num {
-            min-width: 28px; height: 28px; border-radius: 50%;
-            background: var(--accent); color: #fff;
-            font-size: 13px; font-weight: 700;
-            display: flex; align-items: center; justify-content: center;
-            flex-shrink: 0; margin-top: 1px;
-        }
-        .modal-step-body { font-size: 13px; line-height: 1.75; color: #333; }
-        .modal-step-body b { color: var(--dark); }
-        .modal-step-body .tip {
-            margin-top: 5px; font-size: 12px; color: #888;
-            background: #f8f9fa; border-radius: 6px; padding: 6px 10px;
-        }
-        .modal-divider {
-            border: none; border-top: 1px solid #eee; margin: 18px 0;
-        }
-        .modal-section-title {
-            font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
-            color: var(--text-muted); text-transform: uppercase; margin-bottom: 12px;
-        }
-        .modal-close {
-            position: absolute; top: 14px; right: 14px;
-            background: #eee; border: none; border-radius: 50%;
-            width: 28px; height: 28px; cursor: pointer;
-            font-size: 13px; font-weight: 700; color: #666;
-        }
-
-        /* ── 토스트 ── */
-        #toast {
-            position: fixed; bottom: 28px; left: 50%;
-            transform: translateX(-50%) translateY(8px);
-            background: rgba(30,30,30,0.9); color: #fff;
-            padding: 10px 22px; border-radius: 24px;
-            font-size: 13px; font-weight: 600;
-            z-index: 3000; opacity: 0;
-            transition: opacity 0.25s, transform 0.25s;
-            pointer-events: none; white-space: nowrap;
-        }
-        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    </style>
+<meta charset="UTF-8">
+<title>스마트 자리 배치 v15</title>
+<style>
+:root {
+  --male-bg:#e3f2fd; --male-border:#2196f3;
+  --female-bg:#fce4ec; --female-border:#f06292;
+  --accent:#4A90E2; --success:#34C759; --warning:#ff9f43;
+  --danger:#eb4d4b; --dark:#2c2c2c; --surface:#fff;
+  --bg:#f0f2f5; --border:#e0e0e0; --muted:#888;
+  --pair:#6db5d9; --sep:#e07a5f;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Pretendard','Apple SD Gothic Neo',sans-serif;background:var(--bg);color:var(--dark);overflow:hidden;}
+.wrapper{display:flex;height:100vh;}
+.sidebar{width:300px;min-width:300px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;transition:margin-left .35s ease,opacity .3s ease;overflow-y:auto;overflow-x:hidden;z-index:100;}
+.sidebar.collapsed{margin-left:-300px;opacity:0;pointer-events:none;}
+.sidebar-header{padding:16px 20px 12px;border-bottom:1px solid var(--border);font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;background:var(--surface);z-index:10;}
+.sidebar-body{flex:1;padding:14px 20px;display:flex;flex-direction:column;gap:14px;}
+.sidebar-footer{padding:12px 20px 20px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
+.main-content{flex:1;display:flex;flex-direction:column;align-items:center;padding:12px 20px;overflow:hidden;position:relative;}
+.board-label{background:var(--dark);color:#fff;border-radius:8px;padding:10px 0;width:90%;max-width:1400px;text-align:center;letter-spacing:14px;font-size:1.1rem;font-weight:700;margin-bottom:12px;flex-shrink:0;transition:width .35s ease;}
+.board-label.expanded{width:98%;max-width:100%;}
+#grid-container{display:grid;grid-template-columns:repeat(8,1fr);gap:7px;width:90%;max-width:1400px;align-content:start;transition:width .35s ease,gap .35s ease;flex-shrink:0;}
+#grid-container.expanded{width:98%;max-width:100%;gap:10px;}
+#grid-container.expanded .cell-name{font-size:clamp(1.5rem,3vw,2.4rem);}
+.cell{border:2px dashed var(--border);border-radius:10px;background:#fafafa;cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;transition:transform .12s,border-color .15s;user-select:none;}
+.cell:hover{transform:scale(1.03);}
+.cell.male-seat{background:var(--male-bg);border:2px solid var(--male-border);}
+.cell.female-seat{background:var(--female-bg);border:2px solid var(--female-border);}
+.cell.occupied{border-style:solid;cursor:grab;}
+.cell.drag-over{transform:scale(1.06);border-style:dashed;}
+.cell.warning-partner{border:3px solid var(--warning)!important;animation:pulse .5s infinite alternate;}
+@keyframes pulse{to{transform:scale(1.04);}}
+.cell-num{position:absolute;top:4px;left:6px;font-size:9px;color:#ccc;}
+.cell-gender{position:absolute;font-size:2.2rem;font-weight:900;color:rgba(0,0,0,0.04);}
+.cell-name{font-size:clamp(1.1rem,2vw,1.6rem);font-weight:800;word-break:keep-all;z-index:2;position:relative;}
+.section-label{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;margin-bottom:6px;}
+textarea{width:100%;height:52px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;resize:none;font-size:13px;background:#fafafa;font-family:inherit;}
+textarea:focus{outline:none;border-color:var(--accent);background:#fff;}
+.option-card{background:#f8f9fa;border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;}
+.option-row{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;}
+.option-row input{accent-color:var(--accent);}
+.divider{border:none;border-top:1px solid var(--border);margin:2px 0;}
+.btn{width:100%;padding:10px 14px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:7px;transition:filter .15s,transform .1s;}
+.btn:hover{filter:brightness(.93);}
+.btn:active{transform:scale(.98);}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-success{background:var(--success);color:#fff;}
+.btn-warning{background:var(--warning);color:#fff;}
+.btn-secondary{background:#6789ba;color:#fff;}
+.btn-ghost{background:#f0f0f0;color:var(--dark);border:1px solid var(--border);}
+.btn-danger-ghost{background:#fff;color:var(--danger);border:1px solid var(--danger);}
+.btn-purple{background:#8e6bbf;color:#fff;}
+.btn-teal{background:#2e9e8e;color:#fff;}
+.btn-group{display:flex;flex-direction:column;gap:6px;}
+.btn-group-label{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-bottom:2px;}
+.icon-btn{border:none;border-radius:8px;padding:9px 14px;cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;transition:opacity .15s;white-space:nowrap;}
+.icon-btn:hover{opacity:.85;}
+.icon-btn.dark{background:var(--dark);color:#fff;}
+.icon-btn.accent{background:var(--accent);color:#fff;}
+.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);flex-wrap:wrap;}
+.legend-dot{width:10px;height:10px;border-radius:3px;}
+.rule-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:20px;font-size:11px;font-weight:600;color:#fff;margin:2px;}
+.rule-chip.pair{background:var(--pair);}
+.rule-chip.sep{background:var(--sep);}
+.rule-chip .x{cursor:pointer;opacity:.8;}
+.rule-chip .x:hover{opacity:1;}
+.chip-box{display:flex;flex-wrap:wrap;min-height:28px;}
+.history-item{display:flex;justify-content:space-between;align-items:center;background:#f8f9fa;border-radius:8px;padding:7px 10px;font-size:12px;color:#555;margin-bottom:4px;}
+.history-item .load-btn{background:none;border:none;color:var(--accent);font-size:11px;font-weight:700;cursor:pointer;padding:2px 6px;}
+.history-item .del-btn{background:none;border:none;color:#bbb;font-size:14px;cursor:pointer;padding:2px 6px;}
+.history-item .del-btn:hover{color:var(--danger);}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;justify-content:center;align-items:center;z-index:2000;padding:20px;}
+.modal-overlay.open{display:flex;}
+.modal{background:#fff;border-radius:14px;padding:28px 32px;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;position:relative;}
+.modal h2{font-size:17px;font-weight:700;margin-bottom:18px;color:var(--accent);}
+.modal-close{position:absolute;top:14px;right:14px;background:#eee;border:none;border-radius:50%;width:28px;height:28px;cursor:pointer;font-size:13px;font-weight:700;color:#666;}
+.modal-step{display:flex;gap:14px;margin-bottom:18px;align-items:flex-start;}
+.modal-step-num{min-width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;}
+.modal-step-body{font-size:13px;line-height:1.75;color:#333;}
+.modal-step-body b{color:var(--dark);}
+.modal-step-body .tip{margin-top:5px;font-size:12px;color:#888;background:#f8f9fa;border-radius:6px;padding:6px 10px;}
+.modal-divider{border:none;border-top:1px solid #eee;margin:18px 0;}
+.modal-section-title{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;margin-bottom:12px;}
+.names-modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.names-col-title{font-size:13px;font-weight:700;margin-bottom:8px;}
+.names-col-title.male{color:#2196f3;}
+.names-col-title.female{color:#f06292;}
+.names-input-row{display:flex;gap:6px;margin-bottom:10px;}
+.names-input-row input{flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:inherit;}
+.names-input-row input:focus{outline:none;border-color:var(--accent);}
+.names-add-btn{border:none;border-radius:7px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;color:#fff;white-space:nowrap;}
+.names-add-btn.male{background:#2196f3;}
+.names-add-btn.female{background:#f06292;}
+.name-list{min-height:80px;display:flex;flex-direction:column;gap:5px;}
+.name-item{display:flex;align-items:center;gap:8px;background:#f8f9fa;border:1px solid var(--border);border-radius:8px;padding:7px 10px;cursor:grab;user-select:none;transition:background .12s,box-shadow .12s;}
+.name-item.dragging{opacity:.4;}
+.name-item.drag-over-item{box-shadow:0 -2px 0 var(--accent);background:#eef5ff;}
+.name-item .drag-handle{color:#ccc;font-size:14px;flex-shrink:0;}
+.name-item .name-rank{font-size:10px;color:#bbb;font-weight:700;min-width:18px;text-align:right;flex-shrink:0;}
+.name-item .name-text{flex:1;font-size:13px;font-weight:600;}
+.name-item .name-del{border:none;background:none;color:#ccc;font-size:16px;cursor:pointer;padding:0 2px;line-height:1;}
+.name-item .name-del:hover{color:var(--danger);}
+.name-item.male-item{border-left:3px solid #2196f3;}
+.name-item.female-item{border-left:3px solid #f06292;}
+.names-paste-area{margin-top:10px;border-top:1px solid var(--border);padding-top:10px;}
+.names-paste-area textarea{height:55px;font-size:12px;}
+.names-paste-btn{width:100%;margin-top:6px;padding:7px;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;color:#fff;}
+.names-paste-btn.male{background:#2196f3;}
+.names-paste-btn.female{background:#f06292;}
+#studentView{position:fixed;inset:0;background:#1a2e3b;z-index:500;display:none;flex-direction:column;}
+#studentView.open{display:flex;}
+.sv-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:#162533;flex-shrink:0;}
+.sv-title{color:#fff;font-size:1.3rem;font-weight:800;letter-spacing:2px;}
+.sv-sub{color:#7ba8c4;font-size:12px;margin-top:2px;}
+.sv-header-btns{display:flex;gap:8px;}
+.sv-btn{border:none;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;}
+.sv-btn.reveal{background:var(--warning);color:#fff;}
+.sv-btn.close{background:rgba(255,255,255,.15);color:#fff;}
+.sv-board{background:#1e3a2f;color:#c8e6c9;text-align:center;padding:10px;font-size:1rem;font-weight:700;letter-spacing:10px;flex-shrink:0;}
+.sv-body{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;}
+#sv-grid{display:grid;gap:8px;}
+.sv-cell{border-radius:10px;background:#2a4a5e;color:transparent;display:flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer;user-select:none;transition:background .3s,color .3s,transform .15s;border:2px solid #3a6a8a;}
+.sv-cell.empty{background:#1e3548;border-color:#2a4a5e;cursor:default;}
+.sv-cell.revealed{background:#2e7d52;color:#fff;border-color:#3da066;}
+.sv-cell.revealed.male{background:#1565c0;border-color:#1e88e5;}
+.sv-cell.revealed.female{background:#c2698f;border-color:#e091b0;}
+.sv-cell:not(.empty):not(.revealed):hover{transform:scale(1.05);background:#3a6a8a;}
+#printArea{display:none;}
+@media print{
+  body>*:not(#printArea){display:none!important;}
+  #printArea{display:block!important;}
+  #printArea table{width:100%;border-collapse:collapse;}
+  #printArea td{border:1px solid #ccc;text-align:center;padding:8px 4px;font-size:14px;font-weight:bold;}
+  #printArea .print-board{text-align:center;font-size:18px;font-weight:bold;padding:12px;background:#333;color:#fff;margin-bottom:10px;letter-spacing:10px;}
+  #printArea .print-male{background:#e3f2fd;}
+  #printArea .print-female{background:#fce4ec;}
+  #printArea .print-empty{background:#f5f5f5;color:#bbb;}
+}
+.pair-count {
+  position:absolute; bottom:4px; right:5px;
+  font-size:10px; font-weight:800;
+  background:rgba(0,0,0,0.13); color:#555;
+  border-radius:4px; padding:1px 4px;
+  line-height:1.4; z-index:3;
+  pointer-events:none;
+}
+.pair-count.cnt1{ background:#fff3cd; color:#856404; }
+.pair-count.cnt2{ background:#ffe0b2; color:#b84c00; }
+.pair-count.cnt3plus{ background:#ffcdd2; color:#c62828; }
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(8px);background:rgba(30,30,30,.9);color:#fff;padding:10px 22px;border-radius:24px;font-size:13px;font-weight:600;z-index:3000;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;white-space:nowrap;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
 </head>
-<body onload="init()">
+<body>
 
 <!-- 도움말 모달 -->
-<div class="modal-overlay" id="helpModal" onclick="closeModal()">
-    <div class="modal" onclick="event.stopPropagation()">
-        <button class="modal-close" onclick="closeModal()">✕</button>
-        <h2>📋 처음 사용 가이드</h2>
-
-        <div class="modal-section-title">기본 사용 순서</div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">1</div>
-            <div class="modal-step-body">
-                <b>그리드 크기 설정</b><br>
-                설정 패널 상단에서 <b>가로 칸 수</b>와 <b>세로 줄 수</b>를 입력하고 <b>적용</b>을 누르세요.<br>
-                <div class="tip">예) 가로 8칸 × 세로 5줄 = 40자리. 우리 반 자리 수에 맞게 조절하세요.<br>⚠ 적용하면 기존 배치가 초기화됩니다.</div>
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">2</div>
-            <div class="modal-step-body">
-                <b>학생 명단 입력</b><br>
-                남학생·여학생 명단을 각각 입력하세요. 쉼표(,) 또는 줄바꿈으로 구분합니다.<br>
-                <div class="tip">키순 배치를 사용할 경우, <b>키 작은 순서부터</b> 입력하세요.</div>
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">3</div>
-            <div class="modal-step-body">
-                <b>자리 유형 지정</b><br>
-                화면의 <b>빈 칸을 클릭</b>하면 → 남자 자리(파란색) → 여자 자리(분홍색) → 미지정 순서로 바뀝니다.<br>
-                <div class="tip">학생 수만큼 자리를 지정해야 배치가 가능합니다.</div>
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">4</div>
-            <div class="modal-step-body">
-                <b>배치 방식 선택 후 실행</b><br>
-                • <b>키순 배치</b>: 명단 앞쪽(키 작은 그룹)은 앞줄, 뒷쪽(키 큰 그룹)은 뒷줄에 랜덤 배치<br>
-                • <b>전체 랜덤</b>: 자리 구분 없이 완전 랜덤 배치<br>
-                <b>랜덤 배치 실행</b> 버튼을 누르세요.
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">5</div>
-            <div class="modal-step-body">
-                <b>자리 수동 조정</b><br>
-                배치 후 특정 학생의 자리를 바꾸고 싶으면 이름을 <b>드래그</b>해서 다른 자리로 옮기세요.
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">6</div>
-            <div class="modal-step-body">
-                <b>저장 및 불러오기</b><br>
-                • <b>임시 저장</b>: 현재 배치를 임시로 저장합니다. 실수로 배치를 바꿨을 때 되돌릴 수 있어요.<br>
-                • <b>확정 저장</b>: 이번 짝꿍을 기록에 남겨 다음 배치 때 중복 감지에 활용합니다.<br>
-                • <b>저장된 배치 불러오기</b>: 가장 최근에 확정 저장 또는 임시 저장한 배치를 화면에 불러옵니다.
-                <div class="tip">확정 저장을 해야 과거 짝꿍 중복 경고 기능이 작동합니다.</div>
-            </div>
-        </div>
-
-        <div class="modal-step">
-            <div class="modal-step-num">7</div>
-            <div class="modal-step-body">
-                <b>백업 파일로 데이터 영구 보관</b><br>
-                확정 저장을 포함한 모든 데이터는 <b>브라우저 저장공간(캐시)</b>에 보관됩니다.<br>
-                브라우저 캐시가 초기화되거나 다른 기기·브라우저에서 사용하면 데이터가 사라질 수 있어요.<br>
-                <div class="tip">⚠ 중요한 배치와 짝꿍 기록은 반드시 <b>📤 파일로 내보내기</b>로 백업해두고,<br>
-                필요할 때 <b>📥 파일에서 가져오기</b>로 복원하세요.<br>
-                백업 파일에는 학생 명단, 자리 배치, 짝꿍 기록, 그리드 크기가 모두 저장됩니다.</div>
-            </div>
-        </div>
-
-        <hr class="modal-divider">
-        <div class="modal-section-title">추가 기능</div>
-
-        <div class="modal-step">
-            <div class="modal-step-num" style="background:#6789ba;">+</div>
-            <div class="modal-step-body">
-                <b>짝꿍 중복 경고</b>: 배치 시 이전과 같은 짝꿍이 생기면 해당 자리가 주황색으로 깜빡입니다. 설정에서 끌 수 있습니다.<br><br>
-                <b>설정 숨기기</b>: 설정 패널을 숨기면 자리 배치 화면이 더 크고 글씨도 크게 보입니다. 수업 중 학생들에게 보여줄 때 유용해요.
-            </div>
-        </div>
-
-    </div>
+<div class="modal-overlay" id="helpModal" onclick="if(event.target===this)this.classList.remove('open')">
+<div class="modal" onclick="event.stopPropagation()">
+  <button class="modal-close" onclick="document.getElementById('helpModal').classList.remove('open')">&#10005;</button>
+  <h2>&#128203; 처음 사용 가이드</h2>
+  <div class="modal-section-title">기본 사용 순서</div>
+  <div class="modal-step"><div class="modal-step-num">1</div><div class="modal-step-body"><b>그리드 크기 설정</b><br>가로 칸 수와 세로 줄 수를 입력하고 적용을 누르세요.<div class="tip">예) 가로 8칸 x 세로 5줄 = 40자리. 적용하면 기존 배치가 초기화됩니다.</div></div></div>
+  <div class="modal-step"><div class="modal-step-num">2</div><div class="modal-step-body"><b>학생 명단 입력</b><br>명단 관리 버튼으로 남녀 학생을 입력하고 드래그로 키순 정렬하세요.<div class="tip">위쪽이 키 작은 학생입니다.</div></div></div>
+  <div class="modal-step"><div class="modal-step-num">3</div><div class="modal-step-body"><b>자리 유형 지정</b><br>빈 칸 클릭 시 남자(파란색) &rarr; 여자(분홍색) &rarr; 미지정 순으로 바뀝니다.<div class="tip">학생 수만큼 자리를 지정해야 배치가 가능합니다.</div></div></div>
+  <div class="modal-step"><div class="modal-step-num">4</div><div class="modal-step-body"><b>짝꿍 규칙 설정 (선택)</b><br>붙이기: 반드시 옆자리 / 떼어놓기: 절대 옆자리 금지<div class="tip">이름 두 개를 쉼표로 구분해 입력 후 버튼을 누르세요.</div></div></div>
+  <div class="modal-step"><div class="modal-step-num">5</div><div class="modal-step-body"><b>배치 방식 선택 후 실행</b><br>키순 배치: 앞줄=키 작은 그룹, 뒷줄=키 큰 그룹 / 전체 랜덤: 완전 무작위</div></div>
+  <div class="modal-step"><div class="modal-step-num">6</div><div class="modal-step-body"><b>자리 수동 조정</b><br>이름을 드래그해서 자리를 바꿀 수 있습니다.</div></div>
+  <div class="modal-step"><div class="modal-step-num">7</div><div class="modal-step-body"><b>저장</b><br>임시 저장: 현재 상태 보관 / 확정 저장: 짝꿍 기록 및 배치 이력 갱신 / 저장된 배치 불러오기: 최근 저장 복원<div class="tip">확정 저장을 해야 짝꿍 중복 경고가 작동합니다.</div></div></div>
+  <div class="modal-step"><div class="modal-step-num">8</div><div class="modal-step-body"><b>백업 파일로 영구 보관</b><br>모든 데이터는 브라우저 캐시에 저장됩니다. 캐시 삭제 시 사라질 수 있어요.<div class="tip">중요한 데이터는 파일로 내보내기로 백업하세요. 명단, 배치, 짝꿍 기록, 그리드 크기가 모두 저장됩니다.</div></div></div>
+  <hr class="modal-divider">
+  <div class="modal-section-title">추가 기능</div>
+  <div class="modal-step"><div class="modal-step-num" style="background:#6789ba;">+</div><div class="modal-step-body">
+    <b>학생 뷰 모드</b>: 전체화면에서 자리를 가리고 클릭하면 이름이 공개됩니다.<br><br>
+    <b>인쇄</b>: 현재 배치를 인쇄합니다.<br><br>
+    <b>배치 기록</b>: 확정 저장마다 날짜별 기록이 쌓이고 불러올 수 있습니다.<br><br>
+    <b>짝꿍 중복 경고</b>: 이전과 같은 짝꿍이 생기면 주황색으로 깜빡입니다.<br><br>
+    <b>설정 숨기기</b>: 설정 패널을 숨기면 배치 화면이 더 크게 보입니다.
+  </div></div>
+</div>
 </div>
 
+<!-- 명단 모달 -->
+<div class="modal-overlay" id="namesModal" onclick="if(event.target===this){this.classList.remove('open');syncNames();}">
+<div class="modal" style="max-width:680px;" onclick="event.stopPropagation()">
+  <button class="modal-close" onclick="closeNamesModal()">&#10005;</button>
+  <h2>&#128101; 학생 명단 관리</h2>
+  <p style="font-size:12px;color:var(--muted);margin-bottom:16px;">드래그로 순서를 바꾸면 키순 배치에 반영됩니다 (위 = 키 작은 학생)</p>
+  <div class="names-modal-grid">
+    <div>
+      <div class="names-col-title male">&#128102; 남학생 <span id="maleCnt" style="font-size:11px;color:var(--muted);font-weight:400;"></span></div>
+      <div class="names-input-row">
+        <input type="text" id="maleAddInput" placeholder="이름 입력 후 엔터">
+        <button class="names-add-btn male" onclick="addName('male')">+ 추가</button>
+      </div>
+      <div class="name-list" id="maleList"></div>
+      <div class="names-paste-area">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">여러 명 한꺼번에 추가 (쉼표 또는 줄바꿈)</div>
+        <textarea id="malePasteArea" placeholder="홍길동, 김철수, 박민수..."></textarea>
+        <button class="names-paste-btn male" onclick="pasteNames('male')">붙여넣기로 추가</button>
+      </div>
+    </div>
+    <div>
+      <div class="names-col-title female">&#128103; 여학생 <span id="femaleCnt" style="font-size:11px;color:var(--muted);font-weight:400;"></span></div>
+      <div class="names-input-row">
+        <input type="text" id="femaleAddInput" placeholder="이름 입력 후 엔터">
+        <button class="names-add-btn female" onclick="addName('female')">+ 추가</button>
+      </div>
+      <div class="name-list" id="femaleList"></div>
+      <div class="names-paste-area">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">여러 명 한꺼번에 추가 (쉼표 또는 줄바꿈)</div>
+        <textarea id="femalePasteArea" placeholder="김영희, 이지은, 박지수..."></textarea>
+        <button class="names-paste-btn female" onclick="pasteNames('female')">붙여넣기로 추가</button>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:18px;display:flex;gap:8px;justify-content:flex-end;">
+    <button class="btn btn-danger-ghost" style="width:auto;padding:9px 18px;" onclick="clearAllNames()">&#128465; 전체 삭제</button>
+    <button class="btn btn-primary" style="width:auto;padding:9px 24px;" onclick="closeNamesModal()">&#10003; 완료</button>
+  </div>
+</div>
+</div>
+
+<!-- 학생 뷰 -->
+<div id="studentView">
+  <div class="sv-header">
+    <div><div class="sv-title">&#127979; 자리 발표</div><div class="sv-sub">자리를 클릭하면 이름이 공개됩니다</div></div>
+    <div class="sv-header-btns">
+      <button class="sv-btn reveal" onclick="revealAll()">&#127881; 전체 공개</button>
+      <button class="sv-btn close" onclick="document.getElementById('studentView').classList.remove('open')">&#10005; 닫기</button>
+    </div>
+  </div>
+  <div class="sv-board">&#52825;&#54310; (FRONT)</div>
+  <div class="sv-body"><div id="sv-grid"></div></div>
+</div>
+
+<div id="printArea"></div>
 <div id="toast"></div>
 
 <div class="wrapper">
-    <!-- 사이드바 -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header" style="justify-content:space-between; padding-top:16px;">
-            <span>🏫 자리 배치 설정</span>
-            <button class="icon-btn dark" onclick="toggleSidebar()" id="sidebarToggle" style="padding:6px 10px; font-size:11px;">◀ 숨기기</button>
-        </div>
-
-        <div class="sidebar-body">
-            <!-- 그리드 크기 설정 -->
-            <div>
-                <div class="section-label">그리드 크기</div>
-                <div class="option-card" style="gap:10px;">
-                    <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
-                        <span style="color:var(--text-muted); min-width:28px;">가로</span>
-                        <input type="number" id="inputCols" value="8" min="1" max="20"
-                            style="width:60px; padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:13px; text-align:center;">
-                        <span style="color:var(--text-muted);">칸</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
-                        <span style="color:var(--text-muted); min-width:28px;">세로</span>
-                        <input type="number" id="inputRows" value="5" min="1" max="15"
-                            style="width:60px; padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:13px; text-align:center;">
-                        <span style="color:var(--text-muted);">줄</span>
-                    </div>
-                    <button class="btn btn-ghost" style="padding:7px 10px; font-size:12px;" onclick="applyGridSize()">
-                        ✔ 적용 (기존 배치 초기화됨)
-                    </button>
-                </div>
-            </div>
-
-            <!-- 학생 명단 -->
-            <div>
-                <div class="section-label">남학생 명단</div>
-                <textarea id="maleNames" oninput="autoSave()" placeholder="이름을 입력하세요 (쉼표 또는 줄바꿈)"></textarea>
-            </div>
-            <div>
-                <div class="section-label">여학생 명단</div>
-                <textarea id="femaleNames" oninput="autoSave()" placeholder="이름을 입력하세요 (쉼표 또는 줄바꿈)"></textarea>
-            </div>
-
-            <!-- 배치 옵션 -->
-            <div>
-                <div class="section-label">배치 방식</div>
-                <div class="option-card">
-                    <label class="option-row">
-                        <input type="radio" name="placeMode" value="height" checked>
-                        키순 배치 (명단 앞쪽=키 작은 그룹 → 앞줄, 뒷쪽=키 큰 그룹 → 뒷줄)
-                    </label>
-                    <label class="option-row">
-                        <input type="radio" name="placeMode" value="random">
-                        전체 랜덤 배치
-                    </label>
-                    <hr class="divider">
-                    <label class="option-row" style="color: var(--danger);">
-                        <input type="checkbox" id="chkPartner" onchange="onPartnerToggle()" checked>
-                        과거 짝꿍 중복 경고 표시
-                    </label>
-                </div>
-            </div>
-
-            <!-- 자리 범례 -->
-            <div class="legend">
-                <span>자리 유형:</span>
-                <span style="display:flex;align-items:center;gap:4px;">
-                    <span class="legend-dot" style="background:#e3f2fd;border:1px solid #2196f3;"></span>남
-                </span>
-                <span style="display:flex;align-items:center;gap:4px;">
-                    <span class="legend-dot" style="background:#fce4ec;border:1px solid #f06292;"></span>여
-                </span>
-                <span style="display:flex;align-items:center;gap:4px;">
-                    <span class="legend-dot" style="background:#fafafa;border:1px dashed #ccc;"></span>미지정
-                </span>
-            </div>
-
-            <!-- 배치 실행 -->
-            <div class="btn-group">
-                <div class="btn-group-label">배치</div>
-                <button class="btn btn-primary" onclick="smartAssign()">🎲 랜덤 배치 실행</button>
-            </div>
-
-            <!-- 저장 / 불러오기 -->
-            <div class="btn-group">
-                <div class="btn-group-label">저장</div>
-                <button class="btn btn-warning" onclick="tempSave()">💾 임시 저장</button>
-                <button class="btn btn-success" onclick="finalize()">✅ 확정 저장</button>
-                <button class="btn btn-secondary" onclick="loadSaved()">🔄 저장된 배치 불러오기</button>
-            </div>
-        </div>
-
-        <div class="sidebar-footer">
-            <div class="btn-group-label" style="margin-bottom:4px;">백업</div>
-            <button class="btn btn-ghost" onclick="exportData()">📤 파일로 내보내기</button>
-            <button class="btn btn-ghost" onclick="document.getElementById('fileInput').click()">📥 파일에서 가져오기</button>
-            <input type="file" id="fileInput" style="display:none" onchange="importData(event)">
-            <hr class="divider" style="margin-top:6px;">
-            <button class="btn btn-danger-ghost" onclick="resetGrid()">🧹 화면 초기화</button>
-        </div>
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span>&#127979; 자리 배치 설정</span>
+      <button class="icon-btn dark" id="sidebarToggle" onclick="toggleSidebar()" style="padding:6px 10px;font-size:11px;">&#9664; 숨기기</button>
     </div>
-
-    <!-- 메인 -->
-    <div class="main-content">
-        <button id="openSidebarBtn" class="icon-btn dark" onclick="toggleSidebar()" style="position:absolute; top:10px; left:14px; z-index:10; padding:7px 12px; font-size:11px; display:none;">▶ 설정 열기</button>
-        <button class="icon-btn accent" onclick="openModal()" style="position:absolute; top:10px; right:14px; z-index:10; padding:7px 12px; font-size:11px;">? 사용법</button>
-        <div class="board-label">칠 판 (FRONT)</div>
-        <div id="grid-container"></div>
+    <div class="sidebar-body">
+      <div>
+        <div class="section-label">그리드 크기</div>
+        <div class="option-card" style="gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+            <span style="color:var(--muted);min-width:28px;">가로</span>
+            <input type="number" id="inputCols" value="8" min="1" max="20" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px;text-align:center;">
+            <span style="color:var(--muted);">칸</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+            <span style="color:var(--muted);min-width:28px;">세로</span>
+            <input type="number" id="inputRows" value="5" min="1" max="15" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px;text-align:center;">
+            <span style="color:var(--muted);">줄</span>
+          </div>
+          <button class="btn btn-ghost" style="padding:7px 10px;font-size:12px;" onclick="applyGridSize()">&#10004; 적용 (기존 배치 초기화됨)</button>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">학생 명단</div>
+        <div class="option-card" style="gap:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;">
+            <span>&#128102; 남학생 <b id="sidebarMaleCnt">0</b>명</span>
+            <span>&#128103; 여학생 <b id="sidebarFemaleCnt">0</b>명</span>
+          </div>
+          <button class="btn btn-primary" onclick="openNamesModal()" style="padding:9px;">&#9999; 명단 관리 (드래그 정렬)</button>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">짝꿍 규칙</div>
+        <div class="option-card" style="gap:8px;">
+          <input type="text" id="ruleInput" placeholder="예: 홍길동, 김철수" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:12px;width:100%;">
+          <div style="display:flex;gap:6px;">
+            <button class="btn" style="background:var(--pair);color:#fff;font-size:12px;padding:7px;" onclick="addRule('pair')">&#128153; 붙이기</button>
+            <button class="btn" style="background:var(--sep);color:#fff;font-size:12px;padding:7px;" onclick="addRule('sep')">&#128308; 떼어놓기</button>
+          </div>
+          <div id="ruleChips" class="chip-box"></div>
+        </div>
+      </div>
+      <div>
+        <div class="section-label">배치 방식</div>
+        <div class="option-card">
+          <label class="option-row"><input type="radio" name="placeMode" value="height" checked> 키순 배치 (앞줄=키 작은, 뒷줄=키 큰)</label>
+          <label class="option-row"><input type="radio" name="placeMode" value="random"> 전체 랜덤</label>
+          <hr class="divider">
+          <label class="option-row" style="color:var(--danger);"><input type="checkbox" id="chkPartner" onchange="onPartnerToggle()" checked> 과거 짝꿍 중복 경고</label>
+        </div>
+      </div>
+      <div class="legend">
+        <span>자리:</span>
+        <span style="display:flex;align-items:center;gap:4px;"><span class="legend-dot" style="background:#e3f2fd;border:1px solid #2196f3;"></span>남</span>
+        <span style="display:flex;align-items:center;gap:4px;"><span class="legend-dot" style="background:#fce4ec;border:1px solid #f06292;"></span>여</span>
+        <span style="display:flex;align-items:center;gap:4px;"><span class="legend-dot" style="background:#fafafa;border:1px dashed #ccc;"></span>미지정</span>
+      </div>
+      <div class="btn-group">
+        <div class="btn-group-label">배치</div>
+        <button class="btn btn-primary" onclick="smartAssign()">&#127922; 랜덤 배치 실행</button>
+      </div>
+      <div class="btn-group">
+        <div class="btn-group-label">저장</div>
+        <button class="btn btn-warning" onclick="tempSave()">&#128190; 임시 저장</button>
+        <button class="btn btn-success" onclick="finalize()">&#9989; 확정 저장</button>
+        <button class="btn btn-secondary" onclick="loadSaved()">&#128260; 저장된 배치 불러오기</button>
+      </div>
+      <div>
+        <div class="section-label">배치 기록</div>
+        <div id="historyList" style="max-height:160px;overflow-y:auto;"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <button class="btn btn-ghost" style="font-size:11px;padding:6px;" onclick="exportHistory()">&#128228; 기록 내보내기</button>
+          <button class="btn btn-ghost" style="font-size:11px;padding:6px;" onclick="document.getElementById('histFileInput').click()">&#128229; 기록 가져오기</button>
+        </div>
+        <input type="file" id="histFileInput" style="display:none" onchange="importHistory(event)">
+      </div>
     </div>
+    <div class="sidebar-footer">
+      <div class="btn-group-label" style="margin-bottom:4px;">보기 / 인쇄</div>
+      <button class="btn btn-purple" onclick="openStudentView()">&#128064; 학생 뷰 모드</button>
+      <button class="btn btn-teal" onclick="printLayout()">&#128424; 인쇄</button>
+      <hr class="divider" style="margin:6px 0;">
+      <div class="btn-group-label" style="margin-bottom:4px;">백업</div>
+      <button class="btn btn-ghost" onclick="exportData()">&#128228; 파일로 내보내기</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('fileInput').click()">&#128229; 파일에서 가져오기</button>
+      <input type="file" id="fileInput" style="display:none" onchange="importData(event)">
+      <hr class="divider" style="margin:6px 0;">
+      <button class="btn btn-danger-ghost" onclick="resetGrid()">&#129529; 화면 초기화</button>
+    </div>
+  </div>
+  <div class="main-content">
+    <button id="openSidebarBtn" class="icon-btn dark" onclick="toggleSidebar()" style="position:absolute;top:10px;left:14px;z-index:10;padding:7px 12px;font-size:11px;display:none;">&#9654; 설정 열기</button>
+    <button class="icon-btn accent" onclick="document.getElementById('helpModal').classList.add('open')" style="position:absolute;top:10px;right:14px;z-index:10;padding:7px 12px;font-size:11px;">? 사용법</button>
+    <div class="board-label">칠 판 (FRONT)</div>
+    <div id="grid-container"></div>
+  </div>
 </div>
 
 <script>
-    // ── 그리드 크기 (동적) ──
-    let COLS = 8, ROWS = 5;
-    let TOTAL = COLS * ROWS;
-    let seatTypes = Array(TOTAL).fill('empty');
-    let warningTimer = null;
+var COLS=8, ROWS=5, TOTAL=40;
+var seatTypes=Array(40).fill('empty');
+var warningTimer=null;
+var maleNames=[], femaleNames=[];
+var pairRules=[];
+var seatHistory=[];
 
-    /* ─── 유틸 ─── */
-    function $(id) { return document.getElementById(id); }
+function gel(id){return document.getElementById(id);}
+function showToast(msg,ms){
+  ms=ms||3000;
+  var t=gel('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('show');},ms);
+}
+function ls(k,v){
+  if(v===undefined) return localStorage.getItem(k);
+  localStorage.setItem(k,v);
+}
+function splitNames(raw){
+  return raw.split(/[,\n]/).map(function(v){return v.trim();}).filter(Boolean);
+}
 
-    function showToast(msg, duration = 3000) {
-        const t = $('toast');
-        t.textContent = msg; t.classList.add('show');
-        clearTimeout(t._timer);
-        t._timer = setTimeout(() => t.classList.remove('show'), duration);
+/* ── 사이드바 ── */
+function toggleSidebar(){
+  var sb=gel('sidebar'), btn=gel('sidebarToggle'), ob=gel('openSidebarBtn');
+  sb.classList.toggle('collapsed');
+  var c=sb.classList.contains('collapsed');
+  btn.textContent=c?'▶ 설정 열기':'◀ 숨기기';
+  ob.style.display=c?'flex':'none';
+  gel('grid-container').classList.toggle('expanded',c);
+  document.querySelector('.board-label').classList.toggle('expanded',c);
+  setTimeout(fitGrid,380);
+}
+
+/* ── 그리드 크기 ── */
+function applyGridSize(){
+  var nc=Math.min(20,Math.max(1,parseInt(gel('inputCols').value)||8));
+  var nr=Math.min(15,Math.max(1,parseInt(gel('inputRows').value)||5));
+  if(nc===COLS&&nr===ROWS) return;
+  if(!confirm('가로 '+nc+'칸 x 세로 '+nr+'줄로 변경하면\n현재 배치와 유형 설정이 초기화됩니다.\n계속하시겠습니까?')){
+    gel('inputCols').value=COLS; gel('inputRows').value=ROWS; return;
+  }
+  COLS=nc; ROWS=nr; TOTAL=COLS*ROWS;
+  seatTypes=Array(TOTAL).fill('empty');
+  ls('gridCols',COLS); ls('gridRows',ROWS);
+  ls('seatTypes',JSON.stringify(seatTypes));
+  localStorage.removeItem('currentLayout');
+  setGridCols(); renderGrid(null,false);
+  showToast(COLS+'x'+ROWS+' 그리드로 변경되었습니다.');
+}
+function setGridCols(){
+  gel('grid-container').style.gridTemplateColumns='repeat('+COLS+',1fr)';
+  gel('inputCols').value=COLS; gel('inputRows').value=ROWS;
+  fitGrid();
+}
+function fitGrid(){
+  var grid=gel('grid-container');
+  var main=document.querySelector('.main-content');
+  var board=document.querySelector('.board-label');
+  if(!main||!board) return;
+  var mainW=main.clientWidth-40;
+  var boardH=board.offsetHeight+20;
+  var mainH=main.clientHeight-boardH-16;
+  var isExp=grid.classList.contains('expanded');
+  var gap=isExp?10:7;
+  var availW=isExp?main.clientWidth-20:mainW*0.9;
+  var cellW=(availW-gap*(COLS-1))/COLS;
+  var cellHfW=cellW/1.5;
+  var cellHfH=(mainH-gap*(ROWS-1))/ROWS;
+  var cellWfH=cellHfH*1.5;
+  var cellH,finalW;
+  if(cellHfW<=cellHfH){cellH=cellHfW;finalW=availW;}
+  else{cellH=cellHfH;finalW=cellWfH*COLS+gap*(COLS-1);}
+  grid.style.width=finalW+'px'; grid.style.maxWidth=finalW+'px';
+  grid.style.gridTemplateRows='repeat('+ROWS+','+cellH+'px)';
+  board.style.width=finalW+'px'; board.style.maxWidth=finalW+'px';
+}
+
+/* ── 명단 관리 ── */
+function openNamesModal(){
+  renderNameList('male'); renderNameList('female');
+  gel('namesModal').classList.add('open');
+}
+function closeNamesModal(){
+  gel('namesModal').classList.remove('open');
+  syncNames();
+}
+function syncNames(){
+  ls('maleList',JSON.stringify(maleNames));
+  ls('femaleList',JSON.stringify(femaleNames));
+  gel('sidebarMaleCnt').textContent=maleNames.length;
+  gel('sidebarFemaleCnt').textContent=femaleNames.length;
+}
+function renderNameList(g){
+  var list=g==='male'?maleNames:femaleNames;
+  var box=gel(g+'List');
+  gel(g+'Cnt').textContent='('+list.length+'명)';
+  box.innerHTML='';
+  list.forEach(function(name,i){
+    var item=document.createElement('div');
+    item.className='name-item '+(g==='male'?'male-item':'female-item');
+    item.draggable=true;
+    item.dataset.idx=i;
+    var handle=document.createElement('span');
+    handle.className='drag-handle'; handle.textContent='⠿';
+    var rank=document.createElement('span');
+    rank.className='name-rank'; rank.textContent=i+1;
+    var text=document.createElement('span');
+    text.className='name-text'; text.textContent=name;
+    var del=document.createElement('button');
+    del.className='name-del'; del.textContent='×';
+    del.dataset.g=g; del.dataset.i=i;
+    del.onclick=function(){removeName(this.dataset.g,parseInt(this.dataset.i));};
+    item.appendChild(handle); item.appendChild(rank);
+    item.appendChild(text); item.appendChild(del);
+    item.ondragstart=function(e){e.dataTransfer.setData('text',i);item.classList.add('dragging');};
+    item.ondragend=function(){item.classList.remove('dragging');};
+    item.ondragover=function(e){e.preventDefault();item.classList.add('drag-over-item');};
+    item.ondragleave=function(){item.classList.remove('drag-over-item');};
+    item.ondrop=function(e){
+      e.preventDefault(); item.classList.remove('drag-over-item');
+      var from=parseInt(e.dataTransfer.getData('text'));
+      var to=parseInt(item.dataset.idx);
+      if(from===to) return;
+      var arr=g==='male'?maleNames:femaleNames;
+      var moved=arr.splice(from,1)[0];
+      arr.splice(to,0,moved);
+      renderNameList(g); syncNames();
+    };
+    box.appendChild(item);
+  });
+}
+function addName(g){
+  var inp=gel(g+'AddInput');
+  var name=inp.value.trim();
+  if(!name) return;
+  var list=g==='male'?maleNames:femaleNames;
+  if(list.indexOf(name)>=0){showToast('이미 있는 이름입니다.');return;}
+  list.push(name); inp.value='';
+  renderNameList(g); syncNames(); inp.focus();
+}
+function removeName(g,i){
+  var list=g==='male'?maleNames:femaleNames;
+  list.splice(i,1); renderNameList(g); syncNames();
+}
+function pasteNames(g){
+  var raw=gel(g+'PasteArea').value;
+  var names=splitNames(raw);
+  var list=g==='male'?maleNames:femaleNames;
+  var added=0;
+  names.forEach(function(n){if(n&&list.indexOf(n)<0){list.push(n);added++;}});
+  gel(g+'PasteArea').value='';
+  renderNameList(g); syncNames();
+  showToast(added+'명 추가되었습니다.');
+}
+function clearAllNames(){
+  if(!confirm('남녀 명단을 모두 삭제하시겠습니까?')) return;
+  maleNames=[]; femaleNames=[];
+  renderNameList('male'); renderNameList('female'); syncNames();
+}
+
+/* ── 짝꿍 규칙 ── */
+function addRule(type){
+  var raw=gel('ruleInput').value.trim();
+  var parts=raw.split(',').map(function(v){return v.trim();}).filter(Boolean);
+  if(parts.length<2){showToast('이름을 두 명 이상 입력하세요 (쉼표 구분)');return;}
+  var a=parts[0], b=parts[1];
+  var dup=pairRules.filter(function(r){return (r.a===a&&r.b===b)||(r.a===b&&r.b===a);});
+  if(dup.length){showToast('이미 등록된 규칙입니다.');return;}
+  pairRules.push({type:type,a:a,b:b});
+  gel('ruleInput').value='';
+  ls('pairRules',JSON.stringify(pairRules)); renderRules();
+}
+function removeRule(i){
+  pairRules.splice(i,1);
+  ls('pairRules',JSON.stringify(pairRules)); renderRules();
+}
+function renderRules(){
+  var box=gel('ruleChips');
+  if(!pairRules.length){box.innerHTML='<span style="font-size:11px;color:#bbb;">규칙 없음</span>';return;}
+  box.innerHTML='';
+  pairRules.forEach(function(r,i){
+    var chip=document.createElement('span');
+    chip.className='rule-chip '+r.type;
+    chip.textContent=(r.type==='pair'?'💙':'🔴')+' '+r.a+' ↔ '+r.b+' ';
+    var x=document.createElement('span');
+    x.className='x'; x.textContent='×'; x.dataset.i=i;
+    x.onclick=function(){removeRule(parseInt(this.dataset.i));};
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+}
+
+/* ── 그리드 ── */
+function getCurrentLayout(){
+  return Array.from(document.querySelectorAll('.cell')).map(function(c){return c.dataset.name||null;});
+}
+function renderGrid(layout,check){
+  if(check===undefined) check=true;
+  var container=gel('grid-container');
+  container.innerHTML='';
+  setGridCols();
+  var names=layout?layout.slice(0,TOTAL):Array(TOTAL).fill(null);
+  for(var i=0;i<TOTAL;i++){
+    (function(idx){
+      var type=seatTypes[idx], name=names[idx]||null;
+      var cell=document.createElement('div');
+      cell.id='cell-'+idx;
+      cell.className='cell'+(type==='male'?' male-seat':type==='female'?' female-seat':'')+(name?' occupied':'');
+      if(name) cell.dataset.name=name;
+      var numEl=document.createElement('div'); numEl.className='cell-num'; numEl.textContent=idx+1;
+      var genderEl=document.createElement('div'); genderEl.className='cell-gender'; genderEl.textContent=type==='male'?'남':type==='female'?'여':'';
+      var nameEl=document.createElement('div'); nameEl.className='cell-name'; nameEl.textContent=name||'';
+      cell.appendChild(numEl); cell.appendChild(genderEl); cell.appendChild(nameEl);
+      cell.onclick=function(){
+        if(cell.classList.contains('occupied')) return;
+        var seq=['empty','male','female'];
+        seatTypes[idx]=seq[(seq.indexOf(seatTypes[idx])+1)%3];
+        ls('seatTypes',JSON.stringify(seatTypes));
+        renderGrid(getCurrentLayout(),false);
+      };
+      cell.draggable=true;
+      cell.ondragstart=function(e){
+        if(!name&&type==='empty') return e.preventDefault();
+        e.dataTransfer.setData('text',idx);
+      };
+      cell.ondragover=function(e){e.preventDefault();cell.classList.add('drag-over');};
+      cell.ondragleave=function(){cell.classList.remove('drag-over');};
+      cell.ondrop=function(e){
+        cell.classList.remove('drag-over');
+        swapSeats(parseInt(e.dataTransfer.getData('text')),idx);
+      };
+      container.appendChild(cell);
+    })(i);
+  }
+  if(check) checkPartnerWarnings();
+  updatePairCounts();
+  fitGrid();
+}
+function swapSeats(from,to){
+  var layout=getCurrentLayout();
+  var tmp=layout[from]; layout[from]=layout[to]; layout[to]=tmp;
+  tmp=seatTypes[from]; seatTypes[from]=seatTypes[to]; seatTypes[to]=tmp;
+  ls('seatTypes',JSON.stringify(seatTypes));
+  renderGrid(layout,true);
+}
+
+/* ── 짝꿍 횟수 계산 ── */
+function getPairCount(nameA, nameB) {
+  if (!nameA || !nameB) return 0;
+  var key1 = nameA + '|' + nameB;
+  var key2 = nameB + '|' + nameA;
+  var count = 0;
+  seatHistory.forEach(function(h) {
+    if (!h.pairs) return;
+    h.pairs.forEach(function(p) {
+      var pk = p[0] + '|' + p[1];
+      if (pk === key1 || pk === key2) count++;
+    });
+  });
+  return count;
+}
+function updatePairCounts() {
+  var layout = getCurrentLayout();
+  for (var i = 0; i < TOTAL; i++) {
+    var cell = gel('cell-' + i);
+    if (!cell) continue;
+    // 기존 뱃지 제거
+    var old = cell.querySelector('.pair-count');
+    if (old) cell.removeChild(old);
+    if (!layout[i]) continue;
+    // 오른쪽 짝꿍 확인
+    var rightIdx = i + 1;
+    if ((i + 1) % COLS === 0 || !layout[rightIdx]) continue;
+    var cnt = getPairCount(layout[i], layout[rightIdx]);
+    if (cnt > 0) {
+      // 왼쪽 셀(i)에만 뱃지 표시
+      var badge = document.createElement('div');
+      badge.className = 'pair-count' + (cnt >= 3 ? ' cnt3plus' : cnt === 2 ? ' cnt2' : ' cnt1');
+      badge.title = layout[i] + ' & ' + layout[rightIdx] + ': 과거 ' + cnt + '번 짝꿍';
+      badge.textContent = cnt + '회';
+      cell.appendChild(badge);
     }
+  }
+}
 
-    function parseNames(raw) {
-        return raw.split(/,|\n/).map(v => v.trim()).filter(v => v !== '');
+/* ── 짝꿍 경고 ── */
+function onPartnerToggle(){
+  var on=gel('chkPartner').checked;
+  ls('usePartnerCheck',on);
+  on?checkPartnerWarnings():clearWarnings();
+}
+function clearWarnings(){
+  document.querySelectorAll('.cell').forEach(function(c){c.classList.remove('warning-partner');});
+}
+function checkPartnerWarnings(){
+  clearWarnings();
+  if(!gel('chkPartner').checked) return;
+  var layout=getCurrentLayout(), hasWarn=false;
+  for(var i=0;i<TOTAL;i++){
+    if(!layout[i]) continue;
+    if((i+1)%COLS!==0&&layout[i+1]){
+      if(ls('partner_'+layout[i])===layout[i+1]){
+        gel('cell-'+i).classList.add('warning-partner');
+        gel('cell-'+(i+1)).classList.add('warning-partner');
+        hasWarn=true;
+      }
     }
+  }
+  if(hasWarn){clearTimeout(warningTimer);warningTimer=setTimeout(clearWarnings,4000);}
+}
 
-    function getCurrentLayout() {
-        return Array.from(document.querySelectorAll('.cell')).map(c => c.dataset.name || null);
+/* ── 랜덤 배치 ── */
+function smartAssign(){
+  var mode=document.querySelector('input[name="placeMode"]:checked').value;
+  var males=maleNames.slice(), females=femaleNames.slice();
+  var mSeats=seatTypes.filter(function(t){return t==='male';}).length;
+  var fSeats=seatTypes.filter(function(t){return t==='female';}).length;
+  var issues=[];
+  if(males.length>mSeats) issues.push('남학생 '+males.length+'명 > 남자 자리 '+mSeats+'칸 ('+(males.length-mSeats)+'명 초과)');
+  if(females.length>fSeats) issues.push('여학생 '+females.length+'명 > 여자 자리 '+fSeats+'칸 ('+(females.length-fSeats)+'명 초과)');
+  if(issues.length){alert('자리가 부족합니다.\n\n'+issues.join('\n')+'\n\n자리를 더 지정하거나 명단을 줄여주세요.');return;}
+  function shuffle(a){return a.sort(function(){return Math.random()-0.5;});}
+  var layout=Array(TOTAL).fill(null);
+  if(mode==='height'){
+    var front=Math.ceil(ROWS/2)*COLS;
+    var mF=0,fF=0;
+    for(var i=0;i<front;i++){if(seatTypes[i]==='male')mF++;if(seatTypes[i]==='female')fF++;}
+    var mSmall=shuffle(males.splice(0,mF)), fSmall=shuffle(females.splice(0,fF));
+    var mTall=shuffle(males), fTall=shuffle(females);
+    for(var i=0;i<TOTAL;i++){
+      if(seatTypes[i]==='male') layout[i]=i<front?(mSmall.pop()||''):(mTall.pop()||mSmall.pop()||'');
+      else if(seatTypes[i]==='female') layout[i]=i<front?(fSmall.pop()||''):(fTall.pop()||fSmall.pop()||'');
     }
-
-    /* ─── 사이드바 ─── */
-    function toggleSidebar() {
-        const sb = $('sidebar'), btn = $('sidebarToggle');
-        sb.classList.toggle('collapsed');
-        const isCollapsed = sb.classList.contains('collapsed');
-        btn.textContent = isCollapsed ? '▶ 설정 열기' : '◀ 숨기기';
-        $('openSidebarBtn').style.display = isCollapsed ? 'flex' : 'none';
-        $('grid-container').classList.toggle('expanded', isCollapsed);
-        document.querySelector('.board-label').classList.toggle('expanded', isCollapsed);
-        // 트랜지션 완료 후 재계산
-        setTimeout(fitGridToScreen, 380);
+  } else {
+    shuffle(males); shuffle(females);
+    for(var i=0;i<TOTAL;i++){
+      if(seatTypes[i]==='male') layout[i]=males.pop()||'';
+      else if(seatTypes[i]==='female') layout[i]=females.pop()||'';
     }
-
-    /* ─── 모달 ─── */
-    function openModal() { $('helpModal').classList.add('open'); }
-    function closeModal() { $('helpModal').classList.remove('open'); }
-
-    /* ─── 그리드 크기 적용 ─── */
-    function applyGridSize() {
-        const newCols = Math.min(20, Math.max(1, parseInt($('inputCols').value) || 8));
-        const newRows = Math.min(15, Math.max(1, parseInt($('inputRows').value) || 5));
-
-        if (newCols === COLS && newRows === ROWS) return;
-
-        if (!confirm(`가로 ${newCols}칸 × 세로 ${newRows}칸으로 변경하면\n현재 자리 배치와 유형 설정이 초기화됩니다.\n계속하시겠습니까?`)) {
-            // 취소 시 입력값 원복
-            $('inputCols').value = COLS;
-            $('inputRows').value = ROWS;
-            return;
+  }
+  layout=applyPairRules(layout);
+  renderGrid(layout,true);
+  showToast('배치가 완료되었습니다!');
+}
+function applyPairRules(layout){
+  pairRules.filter(function(r){return r.type==='pair';}).forEach(function(r){
+    var ia=layout.indexOf(r.a), ib=layout.indexOf(r.b);
+    if(ia<0||ib<0) return;
+    var rowA=Math.floor(ia/COLS), colA=ia%COLS;
+    if(Math.floor(ib/COLS)===rowA&&Math.abs(ib-ia)===1) return;
+    var tCol=colA<COLS-1?colA+1:colA-1;
+    var target=rowA*COLS+tCol;
+    if(target!==ia){var tmp=layout[ib];layout[ib]=layout[target];layout[target]=tmp;}
+  });
+  for(var attempt=0;attempt<5;attempt++){
+    var changed=false;
+    pairRules.filter(function(r){return r.type==='sep';}).forEach(function(r){
+      var ia=layout.indexOf(r.a), ib=layout.indexOf(r.b);
+      if(ia<0||ib<0) return;
+      if(Math.floor(ia/COLS)===Math.floor(ib/COLS)&&Math.abs(ia-ib)===1){
+        var cands=[];
+        for(var k=0;k<layout.length;k++){if(k!==ia&&k!==ib&&layout[k]) cands.push(k);}
+        if(cands.length){
+          var ri=cands[Math.floor(Math.random()*cands.length)];
+          var tmp=layout[ib];layout[ib]=layout[ri];layout[ri]=tmp;
+          changed=true;
         }
+      }
+    });
+    if(!changed) break;
+  }
+  return layout;
+}
 
-        COLS = newCols;
-        ROWS = newRows;
-        TOTAL = COLS * ROWS;
-        seatTypes = Array(TOTAL).fill('empty');
-        localStorage.setItem('gridCols', COLS);
-        localStorage.setItem('gridRows', ROWS);
-        localStorage.setItem('seatTypes', JSON.stringify(seatTypes));
-        localStorage.removeItem('currentLayout');
-
-        applyGridColumns();
-        renderGrid(null, false);
-        showToast(`${COLS}×${ROWS} 그리드로 변경되었습니다.`);
+/* ── 저장 ── */
+function tempSave(){
+  ls('currentLayout',JSON.stringify(getCurrentLayout()));
+  ls('seatTypes_saved',JSON.stringify(seatTypes));
+  showToast('임시 저장되었습니다.');
+}
+function finalize(){
+  var layout=getCurrentLayout();
+  if(layout.every(function(v){return !v;})) return showToast('배치된 학생이 없습니다.');
+  if(!confirm('이 배치를 확정하시겠습니까?\n(짝꿍 기록 및 배치 기록이 갱신됩니다)')) return;
+  var pairs=[];
+  for(var i=0;i<TOTAL;i++){
+    if(!layout[i]) continue;
+    if((i+1)%COLS!==0&&layout[i+1]){
+      ls('partner_'+layout[i],layout[i+1]);
+      ls('partner_'+layout[i+1],layout[i]);
+      pairs.push([layout[i],layout[i+1]]);
     }
+  }
+  var now=new Date();
+  var label=(now.getMonth()+1)+'/'+(now.getDate())+' '
+    +String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  seatHistory.push({label:label,layout:layout.slice(),seatTypes:seatTypes.slice(),pairs:pairs,ts:Date.now()});
+  ls('seatHistory',JSON.stringify(seatHistory)); renderHistory();
+  ls('currentLayout',JSON.stringify(layout));
+  ls('seatTypes_saved',JSON.stringify(seatTypes));
+  showToast('✅ 확정 저장 완료!'); renderGrid(layout,false); updatePairCounts();
+}
+function loadSaved(){
+  var sl=ls('currentLayout'), ss=ls('seatTypes_saved');
+  if(!sl||sl==='[]') return showToast('저장된 배치가 없습니다.');
+  if(ss){seatTypes=JSON.parse(ss);ls('seatTypes',ss);}
+  renderGrid(JSON.parse(sl),true); showToast('저장된 배치를 불러왔습니다.');
+}
+function resetGrid(){
+  if(!confirm('화면을 초기화하시겠습니까?')) return;
+  renderGrid(null,false); showToast('초기화되었습니다.');
+}
 
-    function applyGridColumns() {
-        const grid = $('grid-container');
-        grid.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
-        $('inputCols').value = COLS;
-        $('inputRows').value = ROWS;
-        fitGridToScreen();
+/* ── 배치 기록 ── */
+function renderHistory(){
+  var box=gel('historyList');
+  if(!seatHistory.length){
+    box.innerHTML='<div style="font-size:11px;color:#bbb;padding:4px 0;">저장된 기록이 없습니다.</div>';return;
+  }
+  box.innerHTML='';
+  seatHistory.slice().reverse().forEach(function(h,ri){
+    var i=seatHistory.length-1-ri;
+    var item=document.createElement('div');
+    item.className='history-item';
+    var info=document.createElement('span');
+    info.textContent=h.label;
+    var cnt=document.createElement('span');
+    cnt.style.cssText='color:#bbb;font-size:11px;';
+    cnt.textContent=' ('+(h.pairs?h.pairs.length:0)+'쌍)';
+    info.appendChild(cnt);
+    var btns=document.createElement('div');
+    var lb=document.createElement('button'); lb.className='load-btn'; lb.textContent='불러오기';
+    lb.dataset.i=i; lb.onclick=function(){loadHistory(parseInt(this.dataset.i));};
+    var db=document.createElement('button'); db.className='del-btn'; db.textContent='×';
+    db.dataset.i=i; db.onclick=function(){deleteHistory(parseInt(this.dataset.i));};
+    btns.appendChild(lb); btns.appendChild(db);
+    item.appendChild(info); item.appendChild(btns);
+    box.appendChild(item);
+  });
+}
+function loadHistory(i){
+  var h=seatHistory[i]; if(!h) return;
+  seatTypes=h.seatTypes.slice();
+  ls('seatTypes',JSON.stringify(seatTypes));
+  renderGrid(h.layout.slice(),true);
+  showToast(h.label+' 배치를 불러왔습니다.');
+}
+function deleteHistory(i){
+  if(!confirm('이 기록을 삭제하시겠습니까?')) return;
+  seatHistory.splice(i,1); ls('seatHistory',JSON.stringify(seatHistory)); renderHistory();
+}
+function exportHistory(){
+  if(!seatHistory.length) return showToast('저장된 기록이 없습니다.');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(seatHistory,null,2)],{type:'application/json'}));
+  a.download='자리배치_기록.json'; a.click();
+}
+function importHistory(e){
+  var reader=new FileReader();
+  reader.onload=function(ev){
+    try{
+      var d=JSON.parse(ev.target.result);
+      if(Array.isArray(d)){seatHistory=d;ls('seatHistory',JSON.stringify(d));renderHistory();showToast('기록을 불러왔습니다.');}
+      else showToast('기록 파일 형식이 아닙니다.');
+    }catch(err){showToast('파일을 읽을 수 없습니다.');}
+  };
+  reader.readAsText(e.target.files[0]); e.target.value='';
+}
+
+/* ── 학생 뷰 ── */
+function openStudentView(){
+  var layout=getCurrentLayout();
+  if(layout.every(function(v){return !v;})) return showToast('먼저 배치를 완료하세요.');
+  var svGrid=gel('sv-grid');
+  svGrid.style.gridTemplateColumns='repeat('+COLS+',1fr)';
+  svGrid.style.gap='8px';
+  var bodyW=window.innerWidth-80, bodyH=window.innerHeight-160;
+  var cellW=Math.min((bodyW-8*(COLS-1))/COLS,(bodyH*1.5-8*(ROWS-1))/ROWS*1.5);
+  var cellH=cellW/1.5;
+  svGrid.innerHTML='';
+  for(var i=0;i<TOTAL;i++){
+    (function(idx){
+      var name=layout[idx], type=seatTypes[idx];
+      var cell=document.createElement('div');
+      cell.className='sv-cell'+(!name?' empty':'');
+      cell.dataset.idx=idx;
+      cell.style.width=cellW+'px'; cell.style.height=cellH+'px';
+      cell.style.fontSize=Math.max(12,cellH*0.35)+'px';
+      cell.textContent=name||'';
+      if(name) cell.onclick=function(){
+        cell.classList.add('revealed');
+        cell.classList.add(type==='male'?'male':'female');
+      };
+      svGrid.appendChild(cell);
+    })(i);
+  }
+  gel('studentView').classList.add('open');
+}
+function revealAll(){
+  document.querySelectorAll('.sv-cell:not(.empty)').forEach(function(cell){
+    cell.classList.add('revealed');
+    var idx=parseInt(cell.dataset.idx);
+    cell.classList.add(seatTypes[idx]==='male'?'male':'female');
+  });
+}
+
+/* ── 인쇄 ── */
+function printLayout(){
+  var layout=getCurrentLayout();
+  if(layout.every(function(v){return !v;})) return showToast('배치된 학생이 없습니다.');
+  var rows='';
+  for(var r=0;r<ROWS;r++){
+    var cells='';
+    for(var c=0;c<COLS;c++){
+      var idx=r*COLS+c, name=layout[idx]||'';
+      var cls=!name?'print-empty':seatTypes[idx]==='male'?'print-male':'print-female';
+      cells+='<td class="'+cls+'">'+(name||'\u00a0')+'</td>';
     }
+    rows+='<tr>'+cells+'</tr>';
+  }
+  gel('printArea').innerHTML='<div class="print-board">칠 판 (FRONT)</div><table>'+rows+'</table>';
+  window.print();
+}
 
-    function fitGridToScreen() {
-        const grid = $('grid-container');
-        const main = document.querySelector('.main-content');
-        const board = document.querySelector('.board-label');
+/* ── 백업 ── */
+function exportData(){
+  var now=new Date();
+  var date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  var partners={};
+  for(var i=0;i<localStorage.length;i++){
+    var k=localStorage.key(i);
+    if(k&&k.startsWith('partner_')) partners[k]=ls(k);
+  }
+  var data={
+    cols:COLS,rows:ROWS,
+    maleList:maleNames,femaleList:femaleNames,
+    seatTypes:seatTypes,
+    layout:JSON.parse(ls('currentLayout')||'[]'),
+    partners:partners,pairRules:pairRules,history:seatHistory
+  };
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download='자리배치_백업_'+date+'.json'; a.click();
+}
+function importData(e){
+  var reader=new FileReader();
+  reader.onload=function(ev){
+    try{
+      var d=JSON.parse(ev.target.result);
+      var cols=d.cols||8, rows=d.rows||5;
+      ls('gridCols',cols); ls('gridRows',rows);
+      ls('seatTypes',JSON.stringify(d.seatTypes||[]));
+      ls('currentLayout',JSON.stringify(d.layout||[]));
+      ls('seatTypes_saved',JSON.stringify(d.seatTypes||[]));
+      if(d.maleList)   ls('maleList',JSON.stringify(d.maleList));
+      if(d.femaleList) ls('femaleList',JSON.stringify(d.femaleList));
+      if(d.pairRules)  ls('pairRules',JSON.stringify(d.pairRules));
+      if(d.history)    ls('seatHistory',JSON.stringify(d.history));
+      var partners=d.partners||{};
+      for(var k in partners) ls(k,partners[k]);
+      for(var i=0;i<localStorage.length;i++){
+        var key=localStorage.key(i);
+        if(key&&key.startsWith('fixedPartner_')) ls(key.replace('fixedPartner_','partner_'),ls(key));
+      }
+      alert('데이터 복구 성공! ('+cols+'x'+rows+' 그리드)\n새로고침합니다.');
+      location.reload();
+    }catch(err){showToast('파일 형식이 올바르지 않습니다.');}
+  };
+  reader.readAsText(e.target.files[0]);
+}
 
-        // 사용 가능한 영역 계산
-        const mainW = main.clientWidth - 40; // padding 제외
-        const boardH = board.offsetHeight + 20; // board 높이 + margin
-        const mainH = main.clientHeight - boardH - 16; // 남은 세로 공간
+/* ── 초기화 ── */
+function init(){
+  var sc=parseInt(ls('gridCols')), sr=parseInt(ls('gridRows'));
+  if(sc&&sr){COLS=sc;ROWS=sr;TOTAL=COLS*ROWS;}
+  setGridCols();
+  var st=ls('seatTypes');
+  if(st){
+    var parsed=JSON.parse(st);
+    seatTypes=Array(TOTAL).fill('empty').map(function(v,i){return parsed[i]||'empty';});
+  }
+  var ml=ls('maleList'), fl=ls('femaleList');
+  if(ml) maleNames=JSON.parse(ml);
+  else { var olds=ls('maleNames')||''; maleNames=splitNames(olds); }
+  if(fl) femaleNames=JSON.parse(fl);
+  else { var olds=ls('femaleNames')||''; femaleNames=splitNames(olds); }
+  syncNames();
+  var pr=ls('pairRules'); if(pr) pairRules=JSON.parse(pr);
+  var sh=ls('seatHistory'); if(sh) seatHistory=JSON.parse(sh);
+  var chk=ls('usePartnerCheck'); if(chk!==null) gel('chkPartner').checked=(chk==='true');
+  var sl=ls('currentLayout');
+  renderGrid(sl?JSON.parse(sl):null,true);
+  renderRules(); renderHistory();
+  window.addEventListener('resize',fitGrid);
+  gel('maleAddInput').addEventListener('keydown',function(e){if(e.key==='Enter')addName('male');});
+  gel('femaleAddInput').addEventListener('keydown',function(e){if(e.key==='Enter')addName('female');});
+}
 
-        const isExpanded = grid.classList.contains('expanded');
-        const gap = isExpanded ? 10 : 7;
+document.addEventListener('DOMContentLoaded', init);
 
-        // 가로 기준 셀 크기
-        const availW = isExpanded ? main.clientWidth - 20 : mainW * 0.9;
-        const cellW = (availW - gap * (COLS - 1)) / COLS;
-        const cellHfromW = cellW / 1.5; // aspect-ratio 1.5:1 기준
-
-        // 세로 기준 셀 크기
-        const cellHfromH = (mainH - gap * (ROWS - 1)) / ROWS;
-        const cellWfromH = cellHfromH * 1.5;
-
-        // 둘 중 더 작은 쪽 기준으로 결정 (화면 넘침 방지)
-        let cellH, finalW;
-        if (cellHfromW <= cellHfromH) {
-            // 가로가 제약 → 가로 기준
-            cellH = cellHfromW;
-            finalW = availW;
-        } else {
-            // 세로가 제약 → 세로 기준
-            cellH = cellHfromH;
-            finalW = cellWfromH * COLS + gap * (COLS - 1);
-        }
-
-        grid.style.width = finalW + 'px';
-        grid.style.maxWidth = finalW + 'px';
-        grid.style.gridTemplateRows = `repeat(${ROWS}, ${cellH}px)`;
-
-        // 칠판 라벨도 너비 맞춤
-        board.style.width = finalW + 'px';
-        board.style.maxWidth = finalW + 'px';
-    }
-
-    /* ─── 초기화 ─── */
-    function init() {
-        $('maleNames').value = localStorage.getItem('maleNames') || '';
-        $('femaleNames').value = localStorage.getItem('femaleNames') || '';
-
-        const savedCheck = localStorage.getItem('usePartnerCheck');
-        if (savedCheck !== null) $('chkPartner').checked = savedCheck === 'true';
-
-        // 저장된 그리드 크기 복원
-        const savedCols = parseInt(localStorage.getItem('gridCols'));
-        const savedRows = parseInt(localStorage.getItem('gridRows'));
-        if (savedCols && savedRows) {
-            COLS = savedCols; ROWS = savedRows; TOTAL = COLS * ROWS;
-        }
-        applyGridColumns();
-
-        const savedTypes = localStorage.getItem('seatTypes');
-        if (savedTypes) {
-            const parsed = JSON.parse(savedTypes);
-            // 크기가 다를 경우 잘라내거나 패딩
-            seatTypes = Array(TOTAL).fill('empty').map((v, i) => parsed[i] ?? 'empty');
-        }
-
-        const savedLayout = localStorage.getItem('currentLayout');
-        renderGrid(savedLayout ? JSON.parse(savedLayout) : null, true);
-
-        // 창 크기 변경 시 그리드 재계산
-        window.addEventListener('resize', fitGridToScreen);
-    }
-
-    function autoSave() {
-        localStorage.setItem('maleNames', $('maleNames').value);
-        localStorage.setItem('femaleNames', $('femaleNames').value);
-    }
-
-    /* ─── 그리드 렌더링 ─── */
-    function renderGrid(layout = null, checkWarnings = true) {
-        const container = $('grid-container');
-        container.innerHTML = '';
-        applyGridColumns();
-        const names = layout ? layout.slice(0, TOTAL) : Array(TOTAL).fill(null);
-
-        for (let i = 0; i < TOTAL; i++) {
-            const type = seatTypes[i];
-            const name = names[i] || null;
-
-            const cell = document.createElement('div');
-            cell.id = `cell-${i}`;
-            cell.className = `cell${type === 'male' ? ' male-seat' : type === 'female' ? ' female-seat' : ''}${name ? ' occupied' : ''}`;
-            if (name) cell.dataset.name = name;
-
-            cell.innerHTML = `
-                <div class="cell-num">${i + 1}</div>
-                <div class="cell-gender">${type === 'male' ? '남' : type === 'female' ? '여' : ''}</div>
-                <div class="cell-name">${name || ''}</div>
-            `;
-
-            // 빈 자리 클릭 → 유형 순환
-            cell.onclick = () => {
-                if (cell.classList.contains('occupied')) return;
-                const seq = ['empty', 'male', 'female'];
-                seatTypes[i] = seq[(seq.indexOf(seatTypes[i]) + 1) % 3];
-                localStorage.setItem('seatTypes', JSON.stringify(seatTypes));
-                renderGrid(getCurrentLayout(), false);
-            };
-
-            // 드래그
-            cell.draggable = true;
-            cell.ondragstart = e => {
-                if (!name && type === 'empty') return e.preventDefault();
-                e.dataTransfer.setData('text', i);
-            };
-            cell.ondragover = e => { e.preventDefault(); cell.classList.add('drag-over'); };
-            cell.ondragleave = () => cell.classList.remove('drag-over');
-            cell.ondrop = e => {
-                cell.classList.remove('drag-over');
-                swapSeats(parseInt(e.dataTransfer.getData('text')), i);
-            };
-
-            container.appendChild(cell);
-        }
-
-        if (checkWarnings) checkPartnerWarnings();
-        fitGridToScreen();
-    }
-
-    /* ─── 자리 교환 ─── */
-    function swapSeats(from, to) {
-        const layout = getCurrentLayout();
-        [layout[from], layout[to]] = [layout[to], layout[from]];
-        [seatTypes[from], seatTypes[to]] = [seatTypes[to], seatTypes[from]];
-        localStorage.setItem('seatTypes', JSON.stringify(seatTypes));
-        renderGrid(layout, true);
-    }
-
-    /* ─── 짝꿍 경고 ─── */
-    function onPartnerToggle() {
-        const on = $('chkPartner').checked;
-        localStorage.setItem('usePartnerCheck', on);
-        if (!on) clearWarnings(); else checkPartnerWarnings();
-    }
-
-    function clearWarnings() {
-        document.querySelectorAll('.cell').forEach(c => c.classList.remove('warning-partner'));
-    }
-
-    function checkPartnerWarnings() {
-        clearWarnings();
-        if (!$('chkPartner').checked) return;
-
-        const layout = getCurrentLayout();
-        let hasWarn = false;
-
-        for (let i = 0; i < TOTAL; i++) {
-            if (!layout[i]) continue;
-            const isLastInRow = (i + 1) % COLS === 0;
-            if (!isLastInRow && layout[i + 1]) {
-                const prev = localStorage.getItem(`partner_${layout[i]}`);
-                if (prev === layout[i + 1]) {
-                    $(`cell-${i}`).classList.add('warning-partner');
-                    $(`cell-${i + 1}`).classList.add('warning-partner');
-                    hasWarn = true;
-                }
-            }
-        }
-
-        if (hasWarn) {
-            clearTimeout(warningTimer);
-            warningTimer = setTimeout(clearWarnings, 4000);
-        }
-    }
-
-    /* ─── 랜덤 배치 ─── */
-    function smartAssign() {
-        const mode = document.querySelector('input[name="placeMode"]:checked').value;
-        let males = parseNames($('maleNames').value);
-        let females = parseNames($('femaleNames').value);
-        const layout = Array(TOTAL).fill(null);
-
-        // 자리 수 검증
-        const maleSeats = seatTypes.filter(t => t === 'male').length;
-        const femaleSeats = seatTypes.filter(t => t === 'female').length;
-        const issues = [];
-        if (males.length > maleSeats)
-            issues.push(`남학생 ${males.length}명 > 남자 자리 ${maleSeats}칸 (${males.length - maleSeats}명 초과)`);
-        if (females.length > femaleSeats)
-            issues.push(`여학생 ${females.length}명 > 여자 자리 ${femaleSeats}칸 (${females.length - femaleSeats}명 초과)`);
-        if (issues.length > 0) {
-            alert(`자리가 부족합니다. 배치를 진행할 수 없습니다.\n\n${issues.join('\n')}\n\n자리를 더 지정하거나 학생 명단을 줄여주세요.`);
-            return;
-        }
-
-        const shuffle = arr => arr.sort(() => Math.random() - 0.5);
-
-        if (mode === 'height') {
-            // 세로 절반 기준: 앞 절반 줄 = 키 작은 그룹(명단 앞쪽), 뒤 절반 줄 = 키 큰 그룹(명단 뒷쪽)
-            const frontCells = Math.ceil(ROWS / 2) * COLS;
-
-            let mFront = 0, fFront = 0;
-            for (let i = 0; i < frontCells; i++) {
-                if (seatTypes[i] === 'male') mFront++;
-                if (seatTypes[i] === 'female') fFront++;
-            }
-
-            // 명단 앞쪽(키 작은) → 앞 절반 구역, 명단 뒷쪽(키 큰) → 뒤 절반 구역
-            const mSmall = shuffle(males.splice(0, mFront));
-            const fSmall = shuffle(females.splice(0, fFront));
-            const mTall  = shuffle(males);
-            const fTall  = shuffle(females);
-
-            for (let i = 0; i < TOTAL; i++) {
-                if (seatTypes[i] === 'male')
-                    layout[i] = i < frontCells ? (mSmall.pop() || '') : (mTall.pop() || mSmall.pop() || '');
-                else if (seatTypes[i] === 'female')
-                    layout[i] = i < frontCells ? (fSmall.pop() || '') : (fTall.pop() || fSmall.pop() || '');
-            }
-        } else {
-            shuffle(males); shuffle(females);
-            for (let i = 0; i < TOTAL; i++) {
-                if (seatTypes[i] === 'male') layout[i] = males.pop() || '';
-                else if (seatTypes[i] === 'female') layout[i] = females.pop() || '';
-            }
-        }
-
-        renderGrid(layout, true);
-        showToast('배치가 완료되었습니다!');
-    }
-
-    /* ─── 임시 저장 ─── */
-    function tempSave() {
-        localStorage.setItem('currentLayout', JSON.stringify(getCurrentLayout()));
-        localStorage.setItem('seatTypes_saved', JSON.stringify(seatTypes));
-        showToast('임시 저장되었습니다.');
-    }
-
-    /* ─── 확정 저장 ─── */
-    function finalize() {
-        const layout = getCurrentLayout();
-        if (layout.every(v => !v)) return showToast('배치된 학생이 없습니다.');
-        if (!confirm('이 배치를 확정하시겠습니까?\n(짝꿍 기록이 갱신됩니다)')) return;
-
-        for (let i = 0; i < TOTAL; i++) {
-            if (!layout[i]) continue;
-            const isLastInRow = (i + 1) % COLS === 0;
-            if (!isLastInRow && layout[i + 1]) {
-                localStorage.setItem(`partner_${layout[i]}`, layout[i + 1]);
-                localStorage.setItem(`partner_${layout[i + 1]}`, layout[i]);
-            }
-        }
-
-        localStorage.setItem('currentLayout', JSON.stringify(layout));
-        localStorage.setItem('seatTypes_saved', JSON.stringify(seatTypes));
-        showToast('✅ 확정 저장 완료!');
-        renderGrid(layout, false);
-    }
-
-    /* ─── 저장된 배치 불러오기 ─── */
-    function loadSaved() {
-        const sl = localStorage.getItem('currentLayout');
-        const ss = localStorage.getItem('seatTypes_saved');
-        if (!sl || sl === '[]') return showToast('저장된 배치가 없습니다.');
-        if (ss) { seatTypes = JSON.parse(ss); localStorage.setItem('seatTypes', ss); }
-        renderGrid(JSON.parse(sl), true);
-        showToast('저장된 배치를 불러왔습니다.');
-    }
-
-    /* ─── 초기화 ─── */
-    function resetGrid() {
-        if (!confirm('화면을 초기화하시겠습니까?')) return;
-        renderGrid(null, false);
-        showToast('초기화되었습니다.');
-    }
-
-    /* ─── 백업 내보내기 ─── */
-    function exportData() {
-        const now = new Date();
-        const date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-
-        const partners = {};
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k.startsWith('partner_')) partners[k] = localStorage.getItem(k);
-        }
-
-        const data = {
-            cols: COLS,
-            rows: ROWS,
-            males: $('maleNames').value,
-            females: $('femaleNames').value,
-            seatTypes,
-            layout: JSON.parse(localStorage.getItem('currentLayout') || '[]'),
-            partners
-        };
-
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-        a.download = `자리배치_백업_${date}.json`;
-        a.click();
-    }
-
-    /* ─── 백업 가져오기 ─── */
-    function importData(e) {
-        const reader = new FileReader();
-        reader.onload = ev => {
-            try {
-                const d = JSON.parse(ev.target.result);
-
-                const males = d.males ?? d.m ?? '';
-                const females = d.females ?? d.f ?? '';
-                const types = d.seatTypes ?? d.s ?? [];
-                const layout = d.layout ?? d.l ?? [];
-                const partners = d.partners ?? d.p ?? {};
-                const cols = d.cols ?? 8;
-                const rows = d.rows ?? 5;
-
-                localStorage.setItem('maleNames', males);
-                localStorage.setItem('femaleNames', females);
-                localStorage.setItem('seatTypes', JSON.stringify(types));
-                localStorage.setItem('currentLayout', JSON.stringify(layout));
-                localStorage.setItem('seatTypes_saved', JSON.stringify(types));
-                localStorage.setItem('gridCols', cols);
-                localStorage.setItem('gridRows', rows);
-                for (const k in partners) localStorage.setItem(k, partners[k]);
-
-                // 구버전 파트너 키 마이그레이션
-                for (let i = 0; i < localStorage.length; i++) {
-                    const k = localStorage.key(i);
-                    if (k.startsWith('fixedPartner_')) {
-                        localStorage.setItem(k.replace('fixedPartner_', 'partner_'), localStorage.getItem(k));
-                    }
-                }
-
-                alert(`데이터 복구 성공! (${cols}×${rows} 그리드)\n새로고침합니다.`);
-                location.reload();
-            } catch {
-                showToast('파일 형식이 올바르지 않습니다.');
-            }
-        };
-        reader.readAsText(e.target.files[0]);
-    }
 </script>
 </body>
 </html>
